@@ -1,0 +1,21 @@
+{
+  "name": "socketio-chat",
+  "version": "1.0.0",
+  "description": "Pigeon, a small real-time chat application built with Node.js, Express and Socket.IO",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [
+    "socket.io",
+    "chat",
+    "express",
+    "websocket",
+    "realtime"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "express": "^5.2.1",
+    "socket.io": "^4.8.3"
+  }
+}

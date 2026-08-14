@@ -1,24 +1,26 @@
 # Pigeon
 
 A small real-time chat application built with Node.js, Express and Socket.IO.
-Multiple people can join with a name, send and receive messages instantly, see
-who is online, and see who is typing.
+Multiple people can join a room with a name, send and receive messages
+instantly, switch between rooms, see who is online, and see who is typing.
+Messages persist in SQLite, so history survives server restarts.
 
 ## Features
 
 - Real-time messaging over WebSockets (with automatic fallback) via Socket.IO
 - Join with a display name, no account needed
-- Online user list and live presence counter
+- Rooms: general, random and dev exist by default, any other name creates one
+- Message history stored in SQLite (last 50 per room replayed on join)
+- Online user list and live presence counter, scoped to the current room
 - Typing indicator with a 1.5 second idle timeout
 - Join and leave notifications
-- Last 50 messages kept in memory and replayed to new joiners
-- Automatic reconnect with a visible connection status
-- Server-side input validation (trimming, length limits)
+- Automatic reconnect that replays the room history, so missed messages appear
+- Server-side input validation (trimming, length limits, room name sanitizing)
 - XSS-safe rendering: all user content is inserted with `textContent`, never `innerHTML`
 
 ## Tech stack
 
-- Node.js
+- Node.js (message storage uses the built-in `node:sqlite` module, no native deps)
 - Express (serves the static client)
 - Socket.IO 4 (server and client, the client script is served by our own server, no CDN)
 - Vanilla JavaScript, HTML and CSS on the front end, no build step
@@ -36,26 +38,33 @@ different port.
 
 ## How it works
 
-The server keeps two pieces of state in memory: a `Map` of connected sockets to
-usernames, and an array with the last 50 messages. Everything is lost on
-restart, by design. There is no database and nothing is written to disk.
+Presence lives in memory (a `Map` of connected sockets to `{name, room}`),
+messages live in `chat.db`, a SQLite database created next to `server.js` on
+first run. Each Socket.IO room maps to a chat room; joins, messages, typing
+and user lists are scoped to it. The room list shown to clients is the union
+of the default rooms and the rooms that currently have people in them.
+
+Retention: nothing expires automatically. Delete `chat.db` while the server
+is stopped to wipe all history.
 
 ### Socket events
 
 | Event          | Direction        | Payload                                  |
 | -------------- | ---------------- | ---------------------------------------- |
-| `join`         | client to server | `name`, ack returns `{username, history}` or `{error}` |
+| `join`         | client to server | `{name, room}`, ack returns `{username, room, history}` or `{error}`. Also used to switch rooms and to rejoin after a reconnect |
 | `chat message` | client to server | message text                             |
-| `chat message` | server to all    | `{user, text, time}`                     |
+| `chat message` | server to room   | `{user, text, time}`                     |
 | `typing`       | client to server | `true` or `false`                        |
-| `typing`       | server to others | `{user, isTyping}`                       |
-| `system`       | server to others | `{text, time}` join and leave notices    |
-| `users`        | server to all    | array of usernames                       |
+| `typing`       | server to room   | `{user, isTyping}`                       |
+| `system`       | server to room   | `{text, time}` join and leave notices    |
+| `users`        | server to room   | array of usernames in that room          |
+| `rooms`        | server to all    | array of `{name, count}`                 |
 
 ## Project structure
 
 ```
 server.js          Express + Socket.IO server, all chat logic
+chat.db            SQLite message store, created on first run (gitignored)
 public/
   index.html       Join screen and chat layout
   client.js        Socket.IO client, rendering, typing logic
@@ -63,13 +72,14 @@ public/
   favicon.svg      App icon
 ```
 
+There is also a React Native client for this server in `../pigeon-mobile`.
+
 ## Ideas for next steps
 
-- Multiple rooms or channels
-- Persist messages in SQLite or Redis
 - Private messages between users
 - Unread message count in the tab title
 - Rate limiting per socket
+- Automatic pruning of old messages per room
 
 ## License
 

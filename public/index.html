@@ -19,22 +19,34 @@
       <p class="tagline">A small real-time chat built with Socket.IO. Open a second tab to talk to yourself.</p>
       <label for="username-input">Your name</label>
       <input id="username-input" name="username" type="text" maxlength="24" autocomplete="nickname" required>
+      <label for="room-input">Room</label>
+      <input id="room-input" name="room" type="text" maxlength="20" autocomplete="off" value="general" spellcheck="false">
+      <div class="room-chips" id="room-chips" aria-label="Rooms with people in them"></div>
       <p class="join-error" id="join-error" role="alert" hidden></p>
       <button type="submit" class="btn">Join the chat</button>
+      <button type="button" class="link-button" id="back-button" hidden>Back to the chat</button>
     </form>
   </section>
 
   <div class="app" id="chat-screen" hidden>
     <header class="topbar">
-      <h1 class="wordmark wordmark-small">Pigeon</h1>
-      <p class="presence">
-        <span class="status-dot" id="status-dot"></span>
-        <span id="presence-text">Connecting</span>
-      </p>
+      <div class="topbar-left">
+        <h1 class="wordmark wordmark-small">Pigeon</h1>
+        <p class="room-label" id="room-label"></p>
+      </div>
+      <div class="topbar-right">
+        <p class="presence">
+          <span class="status-dot" id="status-dot"></span>
+          <span id="presence-text">Connecting</span>
+        </p>
+        <button type="button" class="ghost-button" id="switch-button">Switch room</button>
+      </div>
     </header>
     <div class="layout">
-      <aside class="sidebar" aria-label="People online">
-        <h2>Online</h2>
+      <aside class="sidebar" aria-label="Rooms and people online">
+        <h2>Rooms</h2>
+        <ul id="room-list"></ul>
+        <h2 class="sidebar-gap">Online</h2>
         <ul id="user-list"></ul>
       </aside>
       <main class="chat">

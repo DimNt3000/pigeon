@@ -151,15 +151,20 @@ function applyJoin(response, { reveal }) {
   roomLabel.textContent = `#${room}`;
   typingUsers.clear();
   renderTyping();
+  // Swap screens before rendering. A hidden list has no layout, so scrolling it
+  // would do nothing and the view would open on the oldest message instead of
+  // the newest. Both happen in one task, so there is no flash of an empty chat.
+  if (reveal) {
+    joinScreen.hidden = true;
+    chatScreen.hidden = false;
+  }
+
   messagesList.replaceChildren();
   for (const message of response.history) renderMessage(message);
   scrollToBottom();
   renderRooms();
-  if (reveal) {
-    joinScreen.hidden = true;
-    chatScreen.hidden = false;
-    messageInput.focus();
-  }
+
+  if (reveal) messageInput.focus();
 }
 
 function join(name, roomName) {

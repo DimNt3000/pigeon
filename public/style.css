@@ -57,6 +57,12 @@ body {
   padding: 1rem;
 }
 
+/* An author-level display value beats the browser's own [hidden] rule, so
+   hiding the screen from JavaScript needs this to actually take effect. */
+.join[hidden] {
+  display: none;
+}
+
 .join-card {
   width: 100%;
   max-width: 22rem;

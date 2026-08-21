@@ -7,6 +7,7 @@ const usernameInput = document.getElementById('username-input');
 const roomInput = document.getElementById('room-input');
 const roomChips = document.getElementById('room-chips');
 const joinError = document.getElementById('join-error');
+const joinSubmit = document.getElementById('join-submit');
 const backButton = document.getElementById('back-button');
 const chatScreen = document.getElementById('chat-screen');
 const roomLabel = document.getElementById('room-label');
@@ -40,7 +41,9 @@ const typingUsers = new Set();
 // offline, so everything queued here belongs to the room we are still in.
 const outbox = [];
 const MAX_OUTBOX = 50;
+const JOIN_TIMEOUT_MS = 5000;
 let joinedHere = false;
+let joining = false;
 
 const TYPING_IDLE_MS = 1500;
 let typingTimer = null;
@@ -141,6 +144,11 @@ function renderRooms() {
       button.classList.add('current');
       button.disabled = true;
       button.setAttribute('aria-current', 'true');
+    } else if (!socket.connected) {
+      // Switching needs an answer from the server, so offer nothing that would
+      // quietly do nothing when pressed.
+      button.disabled = true;
+      button.title = 'Not connected';
     } else {
       button.addEventListener('click', () => join(username, name));
     }
@@ -228,17 +236,42 @@ function applyJoin(response, { reveal }) {
   if (reveal) messageInput.focus();
 }
 
+function setJoining(active) {
+  joining = active;
+  joinSubmit.disabled = active;
+  joinSubmit.textContent = active ? 'Joining' : 'Join the chat';
+}
+
+function showJoinError(text) {
+  joinError.textContent = text;
+  joinError.hidden = false;
+}
+
 function join(name, roomName) {
-  if (!name) return;
+  if (!name || joining) return;
   stopTyping();
-  socket.emit('join', { clientId: myId, name, room: roomName }, (response) => {
-    if (response.error) {
-      joinError.textContent = response.error;
-      joinError.hidden = false;
-      return;
+  joinError.hidden = true;
+  setJoining(true);
+  // With a timeout the callback always runs, so a server that is stopped or
+  // unreachable produces an answer instead of a button that does nothing.
+  socket.timeout(JOIN_TIMEOUT_MS).emit(
+    'join',
+    { clientId: myId, name, room: roomName },
+    (err, response) => {
+      setJoining(false);
+      if (err) {
+        showJoinError(socket.connected
+          ? 'The server did not answer. Try again.'
+          : 'Cannot reach the server. Check that it is running, then try again.');
+        return;
+      }
+      if (response.error) {
+        showJoinError(response.error);
+        return;
+      }
+      applyJoin(response, { reveal: true });
     }
-    applyJoin(response, { reveal: true });
-  });
+  );
 }
 
 joinForm.addEventListener('submit', (event) => {
@@ -332,4 +365,5 @@ socket.on('disconnect', () => {
   joinedHere = false;
   typingUsers.clear();
   renderTyping();
+  renderRooms(); // the room buttons cannot work until we are back
 });

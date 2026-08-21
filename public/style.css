@@ -166,6 +166,11 @@ body {
   background: var(--accent-dark);
 }
 
+.btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .join-card .btn {
   width: 100%;
   margin-top: 1rem;
@@ -202,14 +207,33 @@ body {
   min-width: 0;
 }
 
+/* The room name is the only part that can be arbitrarily long, so it is the
+   part that gives way. The controls keep their size and stay on one line. */
+.topbar-left {
+  flex: 1 1 auto;
+}
+
+.topbar-right {
+  flex: none;
+}
+
 .wordmark-small {
   font-size: 1.25rem;
+  flex: none;
 }
 
 .room-label {
+  min-width: 0;
   font-weight: 600;
   color: var(--muted);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.presence,
+.ghost-button {
+  white-space: nowrap;
 }
 
 .ghost-button {
@@ -293,16 +317,22 @@ body {
 
 .message .meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 0.5rem;
+  min-width: 0;
   font-size: 0.75rem;
   color: var(--muted);
   margin-bottom: 0.125rem;
 }
 
+/* A name can be 24 characters with no spaces in it, and the bubble is narrower
+   than that on a phone. Without this it pushes a scrollbar into the list. */
 .message .meta .name {
+  min-width: 0;
   font-weight: 600;
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .message .text {
@@ -323,9 +353,11 @@ body {
 
 .system {
   align-self: center;
+  max-width: 100%;
   text-align: center;
   font-size: 0.8125rem;
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .typing {
@@ -427,6 +459,12 @@ body {
     cursor: default;
   }
 
+  .room-button:disabled:not(.current) {
+    color: var(--muted);
+    opacity: 0.6;
+    cursor: default;
+  }
+
   .sidebar li {
     font-size: 0.9375rem;
     overflow-wrap: anywhere;
@@ -436,6 +474,27 @@ body {
     content: " (you)";
     color: var(--muted);
     font-size: 0.8125rem;
+  }
+}
+
+/* ---------- Narrow phones ---------- */
+
+@media (max-width: 30rem) {
+  /* On a phone the room you are in matters more than the app's own name, and
+     the header has no room for both. Kept for screen readers as the page's
+     only heading. */
+  .wordmark-small {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .topbar {
+    gap: 0.5rem;
   }
 }
 

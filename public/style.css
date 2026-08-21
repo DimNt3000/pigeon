@@ -336,6 +336,12 @@ body {
   color: var(--muted);
 }
 
+/* Queued messages are worth noticing, unlike a passing typing indicator. */
+.typing[data-state="pending"] {
+  color: #8a4b00;
+  font-weight: 600;
+}
+
 .composer {
   flex: none;
   display: flex;

@@ -25,6 +25,16 @@ let room = null;
 let latestRooms = [];
 const typingUsers = new Set();
 
+// Messages typed while the connection is down. Socket.IO would happily buffer
+// them, but it flushes that buffer before we get a chance to rejoin, so the
+// server would receive them from a socket it has no record of and drop them
+// without a word. We hold them here instead and send them once we are back in
+// the room. Switching rooms needs an acknowledgement, which cannot arrive while
+// offline, so everything queued here belongs to the room we are still in.
+const outbox = [];
+const MAX_OUTBOX = 50;
+let joinedHere = false;
+
 const TYPING_IDLE_MS = 1500;
 let typingTimer = null;
 let isTyping = false;
@@ -124,6 +134,17 @@ function renderRooms() {
 }
 
 function renderTyping() {
+  // Queued messages matter more than who is typing, and nobody can be typing at
+  // us while we are offline anyway.
+  if (outbox.length) {
+    typingLine.dataset.state = 'pending';
+    typingLine.textContent = outbox.length === 1
+      ? 'Waiting to send 1 message'
+      : `Waiting to send ${outbox.length} messages`;
+    return;
+  }
+  delete typingLine.dataset.state;
+
   const names = [...typingUsers];
   if (names.length === 0) {
     typingLine.textContent = '';
@@ -134,6 +155,28 @@ function renderTyping() {
   } else {
     typingLine.textContent = 'Several people are typing';
   }
+}
+
+// Only true once the server has confirmed us into a room on this connection.
+// Between the socket connecting and the rejoin being acknowledged the server
+// has no record of us yet, so that window counts as offline too.
+function canSend() {
+  return socket.connected && joinedHere;
+}
+
+function sendOrQueue(text) {
+  if (canSend()) {
+    socket.emit('chat message', text);
+    return true;
+  }
+  if (outbox.length < MAX_OUTBOX) outbox.push(text);
+  renderTyping();
+  return false;
+}
+
+function flushOutbox() {
+  while (outbox.length && canSend()) socket.emit('chat message', outbox.shift());
+  renderTyping();
 }
 
 function stopTyping() {
@@ -148,6 +191,7 @@ function stopTyping() {
 function applyJoin(response, { reveal }) {
   username = response.username;
   room = response.room;
+  joinedHere = true;
   roomLabel.textContent = `#${room}`;
   typingUsers.clear();
   renderTyping();
@@ -163,6 +207,7 @@ function applyJoin(response, { reveal }) {
   for (const message of response.history) renderMessage(message);
   scrollToBottom();
   renderRooms();
+  flushOutbox();
 
   if (reveal) messageInput.focus();
 }
@@ -207,7 +252,7 @@ messageForm.addEventListener('submit', (event) => {
   event.preventDefault();
   const text = messageInput.value.trim();
   if (!text) return;
-  socket.emit('chat message', text);
+  sendOrQueue(text);
   stopTyping();
   messageInput.value = '';
   messageInput.focus();
@@ -266,6 +311,9 @@ socket.on('connect', () => {
 socket.on('disconnect', () => {
   statusDot.dataset.state = 'offline';
   presenceText.textContent = 'Reconnecting';
+  // The next connection gets a new socket id, so the server will not know us
+  // again until the rejoin is acknowledged.
+  joinedHere = false;
   typingUsers.clear();
   renderTyping();
 });

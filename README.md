@@ -15,6 +15,8 @@ Messages persist in SQLite, so history survives server restarts.
 - Typing indicator with a 1.5 second idle timeout
 - Join and leave notifications
 - Automatic reconnect that replays the room history, so missed messages appear
+- Messages typed while the connection is down are held and sent on reconnect,
+  with a count shown above the composer, rather than being lost
 - Server-side input validation (trimming, length limits, room name sanitizing)
 - XSS-safe rendering: all user content is inserted with `textContent`, never `innerHTML`
 

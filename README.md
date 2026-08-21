@@ -47,6 +47,15 @@ of the default rooms and the rooms that currently have people in them.
 Retention: nothing expires automatically. Delete `chat.db` while the server
 is stopped to wipe all history.
 
+The database runs in WAL mode, so you will also see `chat.db-wal` and
+`chat.db-shm` next to it. That is normal, and all three are gitignored.
+
+Failures are contained rather than fatal. An exception inside a socket handler
+is caught and logged instead of ending the process, and if the database is
+busy or unavailable the chat keeps running: joining still works without the
+replay, and messages are still delivered live, they just are not stored. Watch
+the server output for `Could not store message` if history ever looks short.
+
 ### Socket events
 
 | Event          | Direction        | Payload                                  |

@@ -9,10 +9,15 @@ const MAX_NAME_LENGTH = 24;
 const MAX_ROOM_LENGTH = 20;
 const MAX_MESSAGE_LENGTH = 500;
 const HISTORY_SIZE = 50;
+const DB_BUSY_TIMEOUT_MS = 5000;
 const DEFAULT_ROOMS = ['general', 'random', 'dev'];
 
 // Messages persist in SQLite so history survives restarts. Delete chat.db to wipe it.
-const db = new DatabaseSync(path.join(__dirname, 'chat.db'));
+// The timeout makes SQLite wait for a busy database instead of giving up at once,
+// and WAL lets readers work while someone else writes, so an open DB browser or a
+// second instance no longer stops the chat.
+const db = new DatabaseSync(path.join(__dirname, 'chat.db'), { timeout: DB_BUSY_TIMEOUT_MS });
+db.exec('PRAGMA journal_mode = WAL');
 db.exec(`
   CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -36,15 +41,35 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 const users = new Map(); // socket.id -> { name, room }
 
+// Socket.IO does not catch exceptions thrown inside an event handler: one would
+// reach the process as an uncaught exception and take the server down for
+// everyone. Every handler goes through here, and a client waiting on an
+// acknowledgement gets an answer instead of hanging.
+function safely(handler) {
+  return (...args) => {
+    try {
+      handler(...args);
+    } catch (error) {
+      console.error('Handler failed:', error);
+      const ack = args[args.length - 1];
+      if (typeof ack === 'function') ack({ error: 'Something went wrong on the server.' });
+    }
+  };
+}
+
+// Strings only. Converting instead would let a payload such as { toString: 1 }
+// throw during conversion, which is exactly the kind of throw that used to be
+// fatal. Anything else is treated as absent.
 function clean(value, maxLength) {
-  return String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, maxLength);
+  if (typeof value !== 'string') return '';
+  return value.replace(/\s+/g, ' ').trim().slice(0, maxLength);
 }
 
 // Room names become slugs: lowercased, letters and digits kept (Greek
 // included), everything else collapsed to hyphens. Empty results fall back
 // to the first default room.
 function cleanRoom(value) {
-  const room = String(value ?? '')
+  const room = (typeof value === 'string' ? value : '')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}-]+/gu, '-')
     .slice(0, MAX_ROOM_LENGTH)
@@ -52,8 +77,25 @@ function cleanRoom(value) {
   return room || DEFAULT_ROOMS[0];
 }
 
+// A database that is unavailable degrades the chat, it does not stop it: joining
+// still works, only without the replay.
 function historyFor(room) {
-  return selectHistory.all(room, HISTORY_SIZE).reverse();
+  try {
+    return selectHistory.all(room, HISTORY_SIZE).reverse();
+  } catch (error) {
+    console.error(`Could not read history for #${room}:`, error.message);
+    return [];
+  }
+}
+
+// Storing is best effort too. The message still reaches everyone who is online;
+// only the replay for later joiners loses it.
+function persist(room, message) {
+  try {
+    insertMessage.run(room, message.user, message.text, message.time);
+  } catch (error) {
+    console.error('Could not store message:', error.message);
+  }
 }
 
 // Presence is by distinct name, not by socket: the same person may briefly
@@ -99,7 +141,7 @@ io.on('connection', (socket) => {
 
   // First join and room switches share this handler: the client always sends
   // { name, room } and gets the canonical identity plus room history back.
-  socket.on('join', (payload, ack) => {
+  socket.on('join', safely((payload, ack) => {
     const username = clean(payload?.name, MAX_NAME_LENGTH);
     const room = cleanRoom(payload?.room);
     if (!username) {
@@ -136,25 +178,25 @@ io.on('connection', (socket) => {
     if (previous) emitUsers(previous.room);
     emitUsers(room);
     emitRooms();
-  });
+  }));
 
-  socket.on('chat message', (text) => {
+  socket.on('chat message', safely((text) => {
     const user = users.get(socket.id);
     const body = clean(text, MAX_MESSAGE_LENGTH);
     if (!user || !body) return;
 
     const message = { user: user.name, text: body, time: Date.now() };
-    insertMessage.run(user.room, user.name, body, message.time);
+    persist(user.room, message);
     io.to(user.room).emit('chat message', message);
-  });
+  }));
 
-  socket.on('typing', (isTyping) => {
+  socket.on('typing', safely((isTyping) => {
     const user = users.get(socket.id);
     if (!user) return;
     socket.to(user.room).emit('typing', { user: user.name, isTyping: Boolean(isTyping) });
-  });
+  }));
 
-  socket.on('disconnect', () => {
+  socket.on('disconnect', safely(() => {
     const user = users.get(socket.id);
     if (!user) return;
     users.delete(socket.id);
@@ -164,7 +206,13 @@ io.on('connection', (socket) => {
     }
     emitUsers(user.room);
     emitRooms();
-  });
+  }));
+});
+
+// Last resort. The handler wrapper above should keep exceptions from reaching
+// this far, but a chat server should not vanish because of one unforeseen throw.
+process.on('uncaughtException', (error) => {
+  console.error('Uncaught exception, staying up:', error);
 });
 
 server.listen(PORT, () => {

@@ -40,7 +40,14 @@ different port.
 
 ## How it works
 
-Presence lives in memory (a `Map` of connected sockets to `{name, room}`),
+Identity is a `clientId` the client generates per browser tab or app session and
+sends with every join. It is not stored anywhere, on the device or on the server
+beyond the session, and it is not a login: it exists so that two people who pick
+the same display name stay separate people, and so that a reconnect is
+recognised as the same person rather than a departure and an arrival. Display
+names are labels only, and are not unique.
+
+Presence lives in memory (a `Map` of connected sockets to `{clientId, name, room}`),
 messages live in `chat.db`, a SQLite database created next to `server.js` on
 first run. Each Socket.IO room maps to a chat room; joins, messages, typing
 and user lists are scoped to it. The room list shown to clients is the union
@@ -62,13 +69,13 @@ the server output for `Could not store message` if history ever looks short.
 
 | Event          | Direction        | Payload                                  |
 | -------------- | ---------------- | ---------------------------------------- |
-| `join`         | client to server | `{name, room}`, ack returns `{username, room, history}` or `{error}`. Also used to switch rooms and to rejoin after a reconnect |
+| `join`         | client to server | `{clientId, name, room}`, ack returns `{clientId, username, room, history}` or `{error}`. Also used to switch rooms and to rejoin after a reconnect |
 | `chat message` | client to server | message text                             |
-| `chat message` | server to room   | `{user, text, time}`                     |
+| `chat message` | server to room   | `{clientId, user, text, time}`           |
 | `typing`       | client to server | `true` or `false`                        |
-| `typing`       | server to room   | `{user, isTyping}`                       |
+| `typing`       | server to room   | `{clientId, user, isTyping}`             |
 | `system`       | server to room   | `{text, time}` join and leave notices    |
-| `users`        | server to room   | array of usernames in that room          |
+| `users`        | server to room   | array of `{id, name}` in that room       |
 | `rooms`        | server to all    | array of `{name, count}`                 |
 
 ## Project structure

@@ -20,6 +20,13 @@ const presenceText = document.getElementById('presence-text');
 const statusDot = document.getElementById('status-dot');
 const typingLine = document.getElementById('typing-line');
 
+// Identifies this tab for as long as it is open, nothing more. It is what tells
+// two people who picked the same display name apart, and what lets a reconnect
+// be recognised as the same person. Nothing is stored on the device.
+const myId = crypto.randomUUID
+  ? crypto.randomUUID()
+  : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
 let username = null;
 let room = null;
 let latestRooms = [];
@@ -57,10 +64,17 @@ function appendItem(item) {
   if (stick) scrollToBottom();
 }
 
+// Live messages carry the author's id, so a same-named stranger is never
+// mistaken for you. Messages stored before ids existed have none, and fall back
+// to matching by name.
+function isOwn(message) {
+  return message.clientId ? message.clientId === myId : message.user === username;
+}
+
 function renderMessage(message) {
   const item = document.createElement('li');
   item.className = 'message';
-  if (message.user === username) item.classList.add('own');
+  if (isOwn(message)) item.classList.add('own');
 
   const meta = document.createElement('p');
   meta.className = 'meta';
@@ -87,15 +101,17 @@ function renderSystem(event) {
   appendItem(item);
 }
 
-function renderUsers(names) {
+// One entry per person, so two people sharing a name both appear, and only the
+// one that is actually you is marked as such.
+function renderUsers(people) {
   userListEl.replaceChildren();
-  for (const name of names) {
+  for (const { id, name } of people) {
     const item = document.createElement('li');
     item.textContent = name;
-    if (name === username) item.classList.add('self');
+    if (id === myId) item.classList.add('self');
     userListEl.appendChild(item);
   }
-  presenceText.textContent = `${names.length} online`;
+  presenceText.textContent = `${people.length} online`;
 }
 
 function renderRooms() {
@@ -215,7 +231,7 @@ function applyJoin(response, { reveal }) {
 function join(name, roomName) {
   if (!name) return;
   stopTyping();
-  socket.emit('join', { name, room: roomName }, (response) => {
+  socket.emit('join', { clientId: myId, name, room: roomName }, (response) => {
     if (response.error) {
       joinError.textContent = response.error;
       joinError.hidden = false;
@@ -286,8 +302,8 @@ socket.on('rooms', (rooms) => {
   renderRooms();
 });
 
-socket.on('typing', ({ user, isTyping: active }) => {
-  if (user === username) return;
+socket.on('typing', ({ clientId, user, isTyping: active }) => {
+  if (clientId === myId) return;
   if (active) {
     typingUsers.add(user);
   } else {
@@ -300,7 +316,7 @@ socket.on('connect', () => {
   statusDot.removeAttribute('data-state');
   if (username) {
     // Rejoin after a reconnect; the ack replays history so missed messages appear.
-    socket.emit('join', { name: username, room }, (response) => {
+    socket.emit('join', { clientId: myId, name: username, room }, (response) => {
       if (!response.error) applyJoin(response, { reveal: false });
     });
   } else {

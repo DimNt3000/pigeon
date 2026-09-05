@@ -51,7 +51,10 @@ Presence lives in memory (a `Map` of connected sockets to `{clientId, name, room
 messages live in `chat.db`, a SQLite database created next to `server.js` on
 first run. Each Socket.IO room maps to a chat room; joins, messages, typing
 and user lists are scoped to it. The room list shown to clients is the union
-of the default rooms and the rooms that currently have people in them.
+of the default rooms, the rooms that currently have people in them, and any
+room with a message in the last 30 days, so a conversation from yesterday can
+be found again after everyone has left. Older rooms drop off the list but keep
+their history; typing the name brings it back.
 
 Retention: nothing expires automatically. Delete `chat.db` while the server
 is stopped to wipe all history.

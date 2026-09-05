@@ -11,6 +11,7 @@ const MAX_MESSAGE_LENGTH = 500;
 const MAX_CLIENT_ID_LENGTH = 64;
 const HISTORY_SIZE = 50;
 const DB_BUSY_TIMEOUT_MS = 5000;
+const ROOM_LIST_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 const DEFAULT_ROOMS = ['general', 'random', 'dev'];
 
 // Messages persist in SQLite so history survives restarts. Delete chat.db to wipe it.
@@ -38,6 +39,7 @@ const insertMessage = db.prepare('INSERT INTO messages (room, user, text, time, 
 const selectHistory = db.prepare(
   'SELECT user, text, time, client_id AS clientId FROM messages WHERE room = ? ORDER BY id DESC LIMIT ?'
 );
+const selectRecentRooms = db.prepare('SELECT room FROM messages GROUP BY room HAVING MAX(time) > ?');
 
 const app = express();
 const server = http.createServer(app);
@@ -114,6 +116,21 @@ function persist(room, message) {
   }
 }
 
+// Rooms that were talked in recently stay listed even when nobody is in them,
+// so yesterday's conversation can be found again without remembering its exact
+// name. Older ones drop off the list; their history is still there for anyone
+// who types the name. Runs on every presence change, which is fine at this
+// size: one indexed group-by over a table a chat like this never grows large
+// enough to make expensive.
+function recentRooms() {
+  try {
+    return selectRecentRooms.all(Date.now() - ROOM_LIST_WINDOW_MS).map((row) => row.room);
+  } catch (error) {
+    console.error('Could not read recent rooms:', error.message);
+    return [];
+  }
+}
+
 // Presence is by client id, not by socket and not by name. By socket, a
 // reconnect would show the same person twice and fire stray join and leave
 // notices while the dead socket times out. By name, two different people who
@@ -136,6 +153,9 @@ function isPresent(room, clientId) {
 
 function roomList() {
   const occupants = new Map(DEFAULT_ROOMS.map((room) => [room, new Set()]));
+  for (const room of recentRooms()) {
+    if (!occupants.has(room)) occupants.set(room, new Set());
+  }
   for (const { room, clientId } of users.values()) {
     if (!occupants.has(room)) occupants.set(room, new Set());
     occupants.get(room).add(clientId);

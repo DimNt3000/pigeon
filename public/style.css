@@ -66,6 +66,7 @@ body {
 .join-card {
   width: 100%;
   max-width: 22rem;
+  min-width: 0; /* a grid item otherwise refuses to shrink below its widest chip */
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -110,10 +111,15 @@ body {
   margin-top: 0.5rem;
 }
 
+/* Rooms with recent history are listed too, so this can grow past a few
+   rows. It scrolls rather than pushing the join button off a phone screen. */
 .room-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+  max-height: 9.5rem;
+  overflow-y: auto;
+  padding: 2px; /* room for the focus ring, which overflow would otherwise clip */
 }
 
 .room-chips:empty {
@@ -122,9 +128,11 @@ body {
 
 .room-chip {
   min-height: 44px;
+  max-width: 100%;
   padding: 0.5rem 0.75rem;
   font: inherit;
   font-size: 0.875rem;
+  overflow-wrap: anywhere; /* a 20-character Greek room name is wider than a phone's card */
   color: var(--ink);
   background: var(--accent-soft);
   border: 1px solid var(--border);

@@ -5,6 +5,12 @@ Multiple people can join a room with a name, send and receive messages
 instantly, switch between rooms, see who is online, and see who is typing.
 Messages persist in SQLite, so history survives server restarts.
 
+![Pigeon in a desktop browser, with the room list and the people online on the left and a conversation with a typing indicator on the right](docs/screenshot-desktop.png)
+
+There is also a React Native app for phones,
+[pigeon-mobile](https://github.com/DimNt3000/pigeon-mobile), which connects to
+this same server.
+
 ## Features
 
 - Real-time messaging over WebSockets (with automatic fallback) via Socket.IO
@@ -29,7 +35,12 @@ Messages persist in SQLite, so history survives server restarts.
 
 ## Getting started
 
+Requires Node.js 24 or newer, which ships the built-in `node:sqlite` module
+this server uses for storage.
+
 ```
+git clone https://github.com/DimNt3000/pigeon.git
+cd pigeon
 npm install
 npm start
 ```
@@ -91,9 +102,8 @@ public/
   client.js        Socket.IO client, rendering, typing logic
   style.css        Mobile-first styles
   favicon.svg      App icon
+docs/              Screenshots for this README
 ```
-
-There is also a React Native client for this server in `../pigeon-mobile`.
 
 ## Ideas for next steps
 
